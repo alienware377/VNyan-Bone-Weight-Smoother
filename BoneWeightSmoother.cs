@@ -10,7 +10,7 @@ namespace VNyanBoneWeightSmoother
     {
         // A vertex counts as a "hard boundary" for a bone when its weight is at
         // least this value while a neighbouring vertex has zero weight for the
-        // same bone. This is the user-facing 0.03 threshold.
+        // same bone. Exposed as the Boundary threshold slider (default 0.03).
         public float boundaryThreshold;
 
         // How many edge-hops outward from a detected boundary we allow the
@@ -218,7 +218,7 @@ namespace VNyanBoneWeightSmoother
             }
             result.nonManifoldVertices = frozenCount;
 
-            // --- Detect hard boundaries (the 0.03-next-to-0 rule) -----------
+            // --- Detect hard boundaries (weight >= threshold next to a zero weight) ---
             var active = new bool[weldCount];
             var frontier = new List<int>();
             for (int w = 0; w < weldCount; w++)

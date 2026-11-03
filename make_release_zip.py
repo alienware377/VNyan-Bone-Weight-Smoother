@@ -26,7 +26,6 @@ REPO_NAME = "VNyan-Bone-Weight-Smoother"
 PLUGIN_FOLDER = "BoneWeightSmoother"
 PAYLOAD = ["VNyanBoneWeightSmoother.dll", "BoneWeightSmoother.vnobj"]
 TOP_LEVEL = ["install.bat", "install.ps1", "README.md", "LICENSE"]
-DASHES = (chr(0x2013), chr(0x2014))  # en dash, em dash
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -59,15 +58,12 @@ def main():
     for src, _ in entries:
         if not os.path.isfile(src):
             sys.exit("missing: " + src)
-    # text files that ship must not carry en or em dashes; install.ps1 must stay pure ASCII
+    # install.ps1 must stay pure ASCII: Windows PowerShell 5.1 reads a BOM-less script as ANSI
     for src, name in entries:
-        if name.endswith((".bat", ".ps1", ".md")) or name == "LICENSE":
+        if name.endswith(".ps1"):
             with open(src, "rb") as f:
                 data = f.read()
-            text = data.decode("utf-8")
-            if any(d in text for d in DASHES):
-                sys.exit("dash character found in " + name)
-            if name.endswith(".ps1") and any(b > 127 for b in data):
+            if any(b > 127 for b in data):
                 sys.exit("non-ASCII byte found in " + name)
 
     os.makedirs(args.out, exist_ok=True)

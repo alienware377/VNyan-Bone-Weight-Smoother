@@ -24,12 +24,6 @@ obj/
 *.user
 *.pdb
 
-# older, unused variants kept out of the repo (install.bat / install.ps1 replace them)
-BoneWeightSmootherPlugin.cs
-install_sdk.bat
-dist/Install.bat
-dist/install.ps1
-
 # misc
 *.bak
 *.log
