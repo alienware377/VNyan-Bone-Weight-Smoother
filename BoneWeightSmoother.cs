@@ -23,7 +23,7 @@ namespace VNyanBoneWeightSmoother
         // Blend strength per pass, 0..1.
         public float lambda;
 
-        // Cap on bones per vertex AFTER smoothing. Set >4 to allow the smooth
+        // Cap on bones per vertex after smoothing. Set >4 to allow the smooth
         // gradients to survive instead of being truncated back to 4.
         public int maxBonesPerVertex;
 
@@ -90,8 +90,8 @@ namespace VNyanBoneWeightSmoother
             int vertexCount = src.vertexCount;
             result.vertexCount = vertexCount;
 
-            // GetBonesPerVertex / GetAllBoneWeights return NativeArray VIEWS into
-            // internal mesh memory. Do NOT dispose them; copy out immediately.
+            // GetBonesPerVertex / GetAllBoneWeights return NativeArray views into
+            // internal mesh memory. Do not dispose them; copy out immediately.
             byte[] bonesPerVertex;
             BoneWeight1[] flatWeights;
             {
@@ -185,8 +185,8 @@ namespace VNyanBoneWeightSmoother
 
             // --- Freeze vertices on non-manifold edges ----------------------
             // A non-manifold edge is shared by 3+ triangles. We count faces per
-            // edge on the ORIGINAL (unwelded) topology so that ordinary UV/seam
-            // splits (boundary edges, 1 face each side) are NOT mistaken for bad
+            // edge on the original (unwelded) topology so that ordinary UV/seam
+            // splits (boundary edges, 1 face each side) are not mistaken for bad
             // topology. Any welded vertex containing such a raw vertex is frozen.
             var frozen = new bool[weldCount];
             int frozenCount = 0;
