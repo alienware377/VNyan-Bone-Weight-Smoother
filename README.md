@@ -54,7 +54,7 @@ Only the area around a hard edge is smoothed. Everywhere else the weights stay a
 
 ## Install
 
-1. Download **`VNyan-Bone-Weight-Smoother-v1.0.0.zip`** from
+1. Download **`VNyan-Bone-Weight-Smoother-v1.0.1.zip`** from
    [Releases](https://github.com/alienware377/VNyan-Bone-Weight-Smoother/releases) and unzip it.
 2. Close VNyan (it locks its plugin files while it's open).
 3. Double-click **`install.bat`**. It looks for VNyan by itself and asks you to confirm, or asks

@@ -14,7 +14,7 @@ namespace VNyanBoneWeightSmoother
     /// </summary>
     public class BoneWeightSmootherWindow : MonoBehaviour, VNyanInterface.IButtonClickedHandler
     {
-        public const string VERSION = "v1.0.0";
+        public const string VERSION = "v1.0.1";
         // GitHub repo the update check reads (the check stays quiet while it has no releases)
         public const string REPO = "alienware377/VNyan-Bone-Weight-Smoother";
 
@@ -224,14 +224,17 @@ namespace VNyanBoneWeightSmoother
             foreach (var smr in renderers)
             {
                 if (smr == null || smr.sharedMesh == null) continue;
+
+                // Cheap id check first: smr.bones copies the whole Transform[] on every
+                // access, which the once-a-second scan must not pay for settled meshes.
+                int id = smr.sharedMesh.GetInstanceID();
+                if (!force && processed.Contains(id)) continue;
+
                 if (smr.bones == null || smr.bones.Length < 2) continue;
 
                 // Honor the mesh-selection filter.
                 if (onlySelected && !selectedMeshes.Contains(smr.name)) continue;
                 eligible++;
-
-                int id = smr.sharedMesh.GetInstanceID();
-                if (!force && processed.Contains(id)) continue;
 
                 SmoothingResult r;
                 try { r = BoneWeightSmoother.Smooth(smr, config); }
