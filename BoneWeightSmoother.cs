@@ -59,6 +59,7 @@ namespace VNyanBoneWeightSmoother
         public int boundaryVertices;   // seed verts that triggered smoothing
         public int affectedVertices;   // verts whose weights were rewritten
         public int nonManifoldVertices; // verts frozen for sitting on bad topology
+        public int spikeVerticesKept;   // verts put back because smoothing tore the pose
         public int maxBonesObserved;   // max bones/vertex after smoothing
         public string message;
     }
@@ -128,9 +129,12 @@ namespace VNyanBoneWeightSmoother
 
             Vector3[] positions = src.vertices;
 
-            // --- Weld duplicate positions (seam handling) -------------------
+            // --- Weld UV-seam duplicates -------------------------------------
+            // Coincident vertices only count as one point when their weights agree.
+            // Separate sheets that merely touch (a frill on a cuff, a sleeve over an
+            // arm) keep their own weights and do not bleed into each other.
             int[] weldOf = new int[vertexCount];
-            var weldLookup = new Dictionary<Vector3Int, int>(vertexCount);
+            var weldLookup = new Dictionary<Vector3Int, List<int>>(vertexCount);
             var weldMembers = new List<List<int>>();
             float invEps = 1f / Mathf.Max(cfg.weldEpsilon, 1e-7f);
             for (int v = 0; v < vertexCount; v++)
@@ -140,10 +144,25 @@ namespace VNyanBoneWeightSmoother
                     Mathf.RoundToInt(p.x * invEps),
                     Mathf.RoundToInt(p.y * invEps),
                     Mathf.RoundToInt(p.z * invEps));
-                if (!weldLookup.TryGetValue(key, out int wid))
+                if (!weldLookup.TryGetValue(key, out List<int> candidates))
+                {
+                    candidates = new List<int>(1);
+                    weldLookup[key] = candidates;
+                }
+
+                int wid = -1;
+                foreach (int c in candidates)
+                {
+                    if (WeightDistance(vertWeights[weldMembers[c][0]], vertWeights[v]) <= SeamWeightTolerance)
+                    {
+                        wid = c;
+                        break;
+                    }
+                }
+                if (wid < 0)
                 {
                     wid = weldMembers.Count;
-                    weldLookup[key] = wid;
+                    candidates.Add(wid);
                     weldMembers.Add(new List<int>());
                 }
                 weldOf[v] = wid;
@@ -266,6 +285,7 @@ namespace VNyanBoneWeightSmoother
             }
 
             // --- Iterative Laplacian diffusion over the active set ----------
+            var originalWeld = (Dictionary<int, float>[])weldWeights.Clone();
             float lambda = Mathf.Clamp01(cfg.lambda);
             for (int iter = 0; iter < cfg.iterations; iter++)
             {
@@ -304,46 +324,53 @@ namespace VNyanBoneWeightSmoother
             }
 
             // --- Prune + cap + re-normalise the active vertices -------------
-            int maxBonesObserved = 0;
-            int affectedWelds = 0;
             for (int w = 0; w < weldCount; w++)
             {
-                if (!active[w]) { maxBonesObserved = Math.Max(maxBonesObserved, weldWeights[w].Count); continue; }
+                if (!active[w]) continue;
+                weldWeights[w] = new Dictionary<int, float>(weldWeights[w]);
                 PruneAndCap(weldWeights[w], cfg.minWeight, cfg.maxBonesPerVertex);
                 Normalize(weldWeights[w]);
-                maxBonesObserved = Math.Max(maxBonesObserved, weldWeights[w].Count);
-                affectedWelds++;
+                if (weldWeights[w].Count == 0) active[w] = false;
             }
-            result.maxBonesObserved = maxBonesObserved;
 
-            // --- Scatter welded results back to every original vertex -------
+            result.spikeVerticesKept = RevertSpikes(smr, src, positions, weldMembers, neighbors,
+                originalWeld, weldWeights, active);
+
+            // --- Write results; untouched vertices keep their exact weights --
             int affectedVerts = 0;
+            int maxBonesObserved = 0;
+            int srcOffset = 0;
             var outBpv = new NativeArray<byte>(vertexCount, Allocator.Temp);
             var flatOut = new List<BoneWeight1>(flatWeights.Length);
             var tmp = new List<KeyValuePair<int, float>>();
             for (int v = 0; v < vertexCount; v++)
             {
                 int w = weldOf[v];
-                if (active[w]) affectedVerts++;
+                int srcCount = bonesPerVertex[v];
+                if (!active[w])
+                {
+                    outBpv[v] = (byte)srcCount;
+                    for (int k = 0; k < srcCount; k++) flatOut.Add(flatWeights[srcOffset + k]);
+                    maxBonesObserved = Math.Max(maxBonesObserved, srcCount);
+                    srcOffset += srcCount;
+                    continue;
+                }
+                srcOffset += srcCount;
+                affectedVerts++;
 
                 tmp.Clear();
                 foreach (var kv in weldWeights[w]) tmp.Add(kv);
                 // SetBoneWeights requires per-vertex weights sorted descending.
                 tmp.Sort((x, y) => y.Value.CompareTo(x.Value));
 
-                int n = tmp.Count;
-                if (n == 0)
-                {
-                    // Degenerate fallback: bind fully to bone 0.
-                    outBpv[v] = 1;
-                    flatOut.Add(new BoneWeight1 { boneIndex = 0, weight = 1f });
-                    continue;
-                }
-                outBpv[v] = (byte)Mathf.Min(n, 255);
+                int n = Mathf.Min(tmp.Count, 255);
+                outBpv[v] = (byte)n;
                 for (int k = 0; k < n; k++)
                     flatOut.Add(new BoneWeight1 { boneIndex = tmp[k].Key, weight = tmp[k].Value });
+                maxBonesObserved = Math.Max(maxBonesObserved, n);
             }
             result.affectedVertices = affectedVerts;
+            result.maxBonesObserved = maxBonesObserved;
 
             var outWeights = new NativeArray<BoneWeight1>(flatOut.Count, Allocator.Temp);
             for (int i = 0; i < flatOut.Count; i++) outWeights[i] = flatOut[i];
@@ -369,8 +396,122 @@ namespace VNyanBoneWeightSmoother
             result.message =
                 $"Smoothed '{src.name}': {result.boundaryVertices} boundary verts, " +
                 $"{affectedVerts} verts rewritten, up to {maxBonesObserved} bones/vertex" +
-                (frozenCount > 0 ? $", {frozenCount} non-manifold verts protected." : ".");
+                (frozenCount > 0 ? $", {frozenCount} non-manifold verts protected" : "") +
+                (result.spikeVerticesKept > 0 ? $", {result.spikeVerticesKept} spike verts kept original." : ".");
             return result;
+        }
+
+        // Coincident vertices further apart than this (summed weight difference, 0..2)
+        // are treated as separate sheets rather than a UV seam.
+        const float SeamWeightTolerance = 0.5f;
+
+        // An edge may grow to this multiple of its pre-smoothing length in the live pose.
+        const float MaxEdgeStretch = 1.5f;
+        const int SpikePasses = 8;
+
+        static float WeightDistance(Dictionary<int, float> a, Dictionary<int, float> b)
+        {
+            float d = 0f;
+            foreach (var kv in a)
+                d += Mathf.Abs(kv.Value - (b.TryGetValue(kv.Key, out float other) ? other : 0f));
+            foreach (var kv in b)
+                if (!a.ContainsKey(kv.Key)) d += kv.Value;
+            return d;
+        }
+
+        // Skins every vertex with its old and new weights in the current pose and puts
+        // the old weights back wherever the new ones would pull an edge apart. Rigs whose
+        // bones sit far from their bind pose are where blending turns into spikes.
+        static int RevertSpikes(SkinnedMeshRenderer smr, Mesh mesh, Vector3[] positions,
+            List<List<int>> weldMembers, HashSet<int>[] neighbors,
+            Dictionary<int, float>[] before, Dictionary<int, float>[] after, bool[] active)
+        {
+            Transform[] bones = smr.bones;
+            Matrix4x4[] bind = mesh.bindposes;
+            int boneCount = Mathf.Min(bones.Length, bind.Length);
+            var skin = new Matrix4x4[boneCount];
+            var valid = new bool[boneCount];
+            for (int b = 0; b < boneCount; b++)
+            {
+                if (bones[b] == null) continue;
+                skin[b] = bones[b].localToWorldMatrix * bind[b];
+                valid[b] = true;
+            }
+
+            int weldCount = weldMembers.Count;
+            var posBefore = new Vector3[weldCount];
+            var posAfter = new Vector3[weldCount];
+            int reverted = 0;
+            for (int w = 0; w < weldCount; w++)
+            {
+                Vector3 p = positions[weldMembers[w][0]];
+                posBefore[w] = SkinPoint(p, before[w], skin, valid);
+                posAfter[w] = posBefore[w];
+                if (!active[w]) continue;
+
+                bool gainedMissingBone = false;
+                foreach (var kv in after[w])
+                {
+                    bool ok = kv.Key < boneCount && valid[kv.Key];
+                    if (!ok && !before[w].ContainsKey(kv.Key)) { gainedMissingBone = true; break; }
+                }
+                if (gainedMissingBone) { active[w] = false; reverted++; continue; }
+                posAfter[w] = SkinPoint(p, after[w], skin, valid);
+            }
+
+            double edgeSum = 0.0;
+            long edgeCount = 0;
+            for (int w = 0; w < weldCount; w++)
+            {
+                if (!active[w]) continue;
+                foreach (int u in neighbors[w])
+                {
+                    edgeSum += (posBefore[w] - posBefore[u]).magnitude;
+                    edgeCount++;
+                }
+            }
+            if (edgeCount == 0) return reverted;
+            float slack = 0.25f * (float)(edgeSum / edgeCount);
+
+            for (int pass = 0; pass < SpikePasses; pass++)
+            {
+                bool changed = false;
+                for (int w = 0; w < weldCount; w++)
+                {
+                    if (!active[w]) continue;
+                    foreach (int u in neighbors[w])
+                    {
+                        float was = (posBefore[w] - posBefore[u]).magnitude;
+                        float now = (posAfter[w] - posAfter[u]).magnitude;
+                        if (now <= was * MaxEdgeStretch + slack) continue;
+
+                        // Blame whichever end moved further.
+                        float movedW = (posAfter[w] - posBefore[w]).sqrMagnitude;
+                        float movedU = (posAfter[u] - posBefore[u]).sqrMagnitude;
+                        int culprit = active[u] && movedU > movedW ? u : w;
+                        active[culprit] = false;
+                        posAfter[culprit] = posBefore[culprit];
+                        reverted++;
+                        changed = true;
+                        if (culprit == w) break;
+                    }
+                }
+                if (!changed) break;
+            }
+            return reverted;
+        }
+
+        static Vector3 SkinPoint(Vector3 p, Dictionary<int, float> weights, Matrix4x4[] skin, bool[] valid)
+        {
+            Vector3 sum = Vector3.zero;
+            float total = 0f;
+            foreach (var kv in weights)
+            {
+                if (kv.Key >= valid.Length || !valid[kv.Key]) continue;
+                sum += skin[kv.Key].MultiplyPoint3x4(p) * kv.Value;
+                total += kv.Value;
+            }
+            return total > 0f ? sum / total : p;
         }
 
         // Pack an undirected raw-vertex edge into a stable 64-bit key (min<<32|max).

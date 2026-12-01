@@ -22,15 +22,18 @@ the avatar brings the original weights back.
 4. **Tidies up:** drops tiny leftover weights, keeps at most *Max bones / vertex* bones on each
    vertex, and makes every vertex's weights add up to 1 again.
 
-Only the area around a hard edge is smoothed. Everywhere else the weights stay as they were
-(vertices that sit on the same spot, like the two sides of a UV seam, just get the same weights).
+Only the area around a hard edge is smoothed. Everywhere else the weights stay as they were. If
+smoothing a spot would pull the mesh into a spike in the current pose, that spot keeps its
+original weights.
 
 ## Features
 
 - **Auto-run on avatar load:** checks the scene for new skinned meshes (your avatar's body,
   clothes, hair...) about once a second and smooths each one once.
-- **Seam safe:** vertices that sit on the same spot (UV seams, split normals) are smoothed
-  together, so seams don't open up.
+- **Seam safe:** vertices that sit on the same spot with similar weights (UV seams, split
+  normals) are smoothed together, so seams don't open up.
+- **Layer safe:** separate layers that only touch, like a frill on a sleeve, keep their own
+  weights.
 - **Protect non-manifold edges:** vertices on an edge shared by 3 or more triangles (messy
   topology where separate sheets of mesh meet) are left alone, so weights can't bleed from one
   sheet into another.
@@ -54,7 +57,7 @@ Only the area around a hard edge is smoothed. Everywhere else the weights stay a
 
 ## Install
 
-1. Download **`VNyan-Bone-Weight-Smoother-v1.0.1.zip`** from
+1. Download **`VNyan-Bone-Weight-Smoother-v1.0.2.zip`** from
    [Releases](https://github.com/alienware377/VNyan-Bone-Weight-Smoother/releases) and unzip it.
 2. Close VNyan (it locks its plugin files while it's open).
 3. Double-click **`install.bat`**. It looks for VNyan by itself and asks you to confirm, or asks

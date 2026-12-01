@@ -14,7 +14,7 @@ namespace VNyanBoneWeightSmoother
     /// </summary>
     public class BoneWeightSmootherWindow : MonoBehaviour, VNyanInterface.IButtonClickedHandler
     {
-        public const string VERSION = "v1.0.1";
+        public const string VERSION = "v1.0.2";
         // GitHub repo the update check reads (the check stays quiet while it has no releases)
         public const string REPO = "alienware377/VNyan-Bone-Weight-Smoother";
 
