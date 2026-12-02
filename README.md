@@ -1,5 +1,7 @@
 # Bone Weight Smoother for VNyan
 
+![Bone Weight Smoother](docs/bone-weight-smoother.png)
+
 **Smooths choppy bone weights on your [VNyan](https://suvidriel.itch.io/vnyan) avatar, live, so
 skin and clothes bend softly instead of creasing or tearing where a bone's influence stops dead.**
 
