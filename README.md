@@ -59,7 +59,7 @@ original weights.
 
 ## Install
 
-1. Download **`VNyan-Bone-Weight-Smoother-v1.0.2.zip`** from
+1. Download **`VNyan-Bone-Weight-Smoother-v1.1.0.zip`** from
    [Releases](https://github.com/alienware377/VNyan-Bone-Weight-Smoother/releases) and unzip it.
 2. Close VNyan (it locks its plugin files while it's open).
 3. Double-click **`install.bat`**. It looks for VNyan by itself and asks you to confirm, or asks
@@ -130,9 +130,11 @@ change the sliders, then press **Smooth Now** once.
 
 The plugin checks GitHub for a newer release at most every 6 hours (the answer is remembered
 between launches). When there is one, a green **Update vX** button appears at the top of the
-window, next to the X. Click it to open the release page and download the new zip, then run its
-`install.bat`. The plugin never downloads or installs an update by itself, and it stays quiet when
-you're offline.
+window, next to the X. Click it and choose **Install update**: the plugin downloads the new zip,
+checks it, and finishes the install when you close VNyan (Windows asks for permission once if VNyan
+is in Program Files). Start VNyan again and you are on the new version. **What's new** opens the
+release page, and running `install.bat` from the zip by hand still works. The plugin stays quiet
+when you're offline.
 
 ## Troubleshooting
 
@@ -164,7 +166,7 @@ Then run `install.bat` from the repo folder: it installs straight from `dist\`.
 |---|---|
 | `BoneWeightSmoother.cs` | the smoothing itself (plain Unity code, no VNyan dependency) |
 | `BoneWeightSmootherWindow.cs` | the VNyan plugin: window, settings, auto-run, mesh list |
-| `PluginChrome.cs` | the X close button and the update check |
+| `PluginChrome.cs` | the X close button and the one-click update |
 | `WindowDrag.cs` | dragging the window |
 | `_unitybuild/` | the Unity project that builds the window into the `.vnobj` (`Assets/Editor/BoneSmootherBuild.cs`) |
 | `dist/` | the prebuilt plugin files |
